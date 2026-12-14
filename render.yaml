@@ -31,6 +31,10 @@ services:
         value: "0"
       - key: VISION_ANALYSIS_ENABLED
         value: "true"
+      - key: TRANSCRIPTION_BASE_URL
+        value: https://api.openai.com/v1
+      - key: TRANSCRIPTION_MODEL
+        value: whisper-1
 
   - type: web
     name: northstar-meeting-agent
@@ -47,10 +51,6 @@ services:
         value: https://northstar-knowledge-brain.onrender.com
       - key: LOCAL_AI_FAST_MODE
         value: "true"
-      - key: TRANSCRIPTION_BASE_URL
-        value: https://api.openai.com/v1
-      - key: TRANSCRIPTION_MODEL
-        value: whisper-1
 
   - type: web
     name: northstar-inbox-agent

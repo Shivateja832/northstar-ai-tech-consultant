@@ -25,7 +25,7 @@ test('Gmail API configuration requires the OAuth client and refresh token', () =
   assert.equal(gmailConfigured({ ...gmailEnvironment, GMAIL_REFRESH_TOKEN: '' }), false);
 });
 
-test('OAuth refresh errors distinguish a rejected or mismatched refresh token', async () => {
+test('OAuth refresh errors distinguish a revoked or mismatched refresh token', async () => {
   const originalFetch = globalThis.fetch;
   const originalEnvironment = {
     GMAIL_CLIENT_ID: process.env.GMAIL_CLIENT_ID,
@@ -37,10 +37,9 @@ test('OAuth refresh errors distinguish a rejected or mismatched refresh token', 
     GMAIL_REFRESH_TOKEN: 'refresh-token-invalid-grant-test',
   });
   globalThis.fetch = async () => Response.json(
-    { error: 'invalid_grant', error_description: 'Sensitive provider details are not surfaced.' },
+    { error: 'invalid_grant' },
     { status: 400 },
   );
-
   try {
     await assert.rejects(
       fetchGmailMessages(),

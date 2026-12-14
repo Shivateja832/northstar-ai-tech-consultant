@@ -67,8 +67,7 @@ async function accessToken(): Promise<string> {
       if (typeof errorBody.error === 'string' && /^[A-Za-z0-9_.-]{1,80}$/.test(errorBody.error)) {
         errorCode = errorBody.error;
       }
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
+    } catch {
       errorCode = '';
     }
     const reason = errorCode === 'invalid_grant'

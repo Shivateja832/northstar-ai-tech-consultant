@@ -71,7 +71,6 @@ class TranscriptionTests(unittest.TestCase):
             authorization = urlopen.call_args.args[0].get_header("Authorization") or ""
             self.assertTrue(authorization.startswith("Bearer "))
             self.assertTrue(authorization.endswith("shared-openai-key"))
-
         self.assertEqual(transcript, "Transcribed with the shared API key.")
 
     def test_model_provider_reports_quota_429_actionably(self) -> None:
