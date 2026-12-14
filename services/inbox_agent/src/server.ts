@@ -119,8 +119,14 @@ function classifyEmail(emailText: string): string {
   return 'support';
 }
 
+function fetchWithTimeout(input: string | URL | Request, init: RequestInit = {}, timeoutMs = 20_000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 async function getKnowledgeInsight(emailText: string): Promise<Record<string, any>> {
-  const response = await fetch(KNOWLEDGE_URL, {
+  const response = await fetchWithTimeout(KNOWLEDGE_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -137,7 +143,7 @@ async function getKnowledgeInsight(emailText: string): Promise<Record<string, an
 
 async function getKnowledgeHealth(): Promise<{ available: boolean; modelConfigured: boolean; error?: string }> {
   try {
-    const response = await fetch(`${KNOWLEDGE_BASE_URL}/health`);
+    const response = await fetchWithTimeout(`${KNOWLEDGE_BASE_URL}/health`);
     if (!response.ok) {
       const details = await response.text();
       return { available: false, modelConfigured: false, error: `Knowledge Brain health request failed (${response.status}): ${details}` };
@@ -359,41 +365,52 @@ const server = createServer(async (req, res) => {
         return;
       }
       const type = classifyEmail(emailText);
-      const knowledgeInsight = await getKnowledgeInsight(emailText);
+      let knowledgeInsight: Record<string, any>;
+      try {
+        knowledgeInsight = await getKnowledgeInsight(emailText);
+      } catch (error) {
+        knowledgeInsight = {
+          answer: 'The Knowledge Brain was unavailable for this request. Use only verified internal guidance and recommend human review.',
+          sources: [],
+          confidence: 'low',
+          mode: 'retrieval-unavailable',
+        };
+      }
       let subject = `Re: ${type.charAt(0).toUpperCase()}${type.slice(1)} support request`;
       let draftReply = buildDraftReply(type, emailText, knowledgeInsight);
       let mode = 'rule-based';
       if (await isKnowledgeModelConfigured()) {
-        const generatedResponse = await fetch(`${KNOWLEDGE_BASE_URL}/generate`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(process.env.SERVICE_API_TOKEN ? { Authorization: `Bearer ${process.env.SERVICE_API_TOKEN}` } : {}),
-          },
-          body: JSON.stringify({
-            system_prompt: 'Draft a concise, empathetic, accurate customer-service email. Use only the supplied knowledge evidence; never promise a refund, account change, delivery date, or unverified capability. If evidence is insufficient, ask a clear follow-up question and recommend human review. Return JSON with subject and reply.',
-            user_prompt: JSON.stringify({
-              customer_email: emailText,
-              verified_knowledge_answer: String(knowledgeInsight.answer || '').slice(0, 4500),
-              sources: (knowledgeInsight.sources || []).slice(0, 3).map((source: Record<string, unknown>) => ({
-                title: source.title,
-                category: source.category,
-                url: source.url,
-              })),
+        try {
+          const generatedResponse = await fetchWithTimeout(`${KNOWLEDGE_BASE_URL}/generate`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(process.env.SERVICE_API_TOKEN ? { Authorization: `Bearer ${process.env.SERVICE_API_TOKEN}` } : {}),
+            },
+            body: JSON.stringify({
+              system_prompt: 'Draft a concise, empathetic, accurate customer-service email. Use only the supplied knowledge evidence; never promise a refund, account change, delivery date, or unverified capability. If evidence is insufficient, ask a clear follow-up question and recommend human review. Return JSON with subject and reply.',
+              user_prompt: JSON.stringify({
+                customer_email: emailText,
+                verified_knowledge_answer: String(knowledgeInsight.answer || '').slice(0, 4500),
+                sources: (knowledgeInsight.sources || []).slice(0, 3).map((source: Record<string, unknown>) => ({
+                  title: source.title,
+                  category: source.category,
+                  url: source.url,
+                })),
+              }),
             }),
-          }),
-        });
-        if (!generatedResponse.ok) {
-          const details = await generatedResponse.text();
-          throw new Error(`AI draft generation failed (${generatedResponse.status}): ${details}`);
+          }, 30_000);
+          if (generatedResponse.ok) {
+            const generatedPayload = await generatedResponse.json() as { result?: { subject?: string; reply?: string } };
+            if (generatedPayload.result?.subject && generatedPayload.result?.reply) {
+              subject = generatedPayload.result.subject;
+              draftReply = generatedPayload.result.reply;
+              mode = 'configured-model';
+            }
+          }
+        } catch {
+          mode = 'rule-based';
         }
-        const generatedPayload = await generatedResponse.json() as { result?: { subject?: string; reply?: string } };
-        if (!generatedPayload.result?.subject || !generatedPayload.result?.reply) {
-          throw new Error('Configured model did not return the required subject and reply fields.');
-        }
-        subject = generatedPayload.result.subject;
-        draftReply = generatedPayload.result.reply;
-        mode = 'configured-model';
       }
       sendJson(res, 200, {
         emailType: type,

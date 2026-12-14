@@ -34,6 +34,16 @@ export function gmailConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(env.GMAIL_CLIENT_ID && env.GMAIL_CLIENT_SECRET && env.GMAIL_REFRESH_TOKEN);
 }
 
+async function fetchWithTimeout(input: string | URL | Request, init: RequestInit = {}, timeoutMs = 20_000): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function accessToken(): Promise<string> {
   const clientId = process.env.GMAIL_CLIENT_ID;
   const clientSecret = process.env.GMAIL_CLIENT_SECRET;
@@ -50,7 +60,7 @@ async function accessToken(): Promise<string> {
     return cachedAccessToken;
   }
 
-  const response = await fetch('https://oauth2.googleapis.com/token', {
+  const response = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -92,7 +102,7 @@ async function accessToken(): Promise<string> {
 
 async function gmailRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await accessToken();
-  const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
+  const response = await fetchWithTimeout(`https://gmail.googleapis.com/gmail/v1/users/me/${path}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${token}`,
