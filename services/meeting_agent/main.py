@@ -287,7 +287,12 @@ def _knowledge_lookup(requirement: dict[str, Any]) -> dict[str, Any]:
             result = json.loads(response.read().decode("utf-8"))
         return result
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=503, detail=f"Knowledge Brain lookup failed; no scope was generated: {exc}") from exc
+        return {
+            "answer": f"The Knowledge Brain lookup failed; human product review is required: {exc}",
+            "sources": [],
+            "confidence": "low",
+            "mode": "retrieval-unavailable",
+        }
 
 
 def _knowledge_agent(requirements: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -410,9 +415,9 @@ def _proposal_agent(requirements: list[dict[str, Any]], estimate: dict[str, Any]
 
 
 def _make_scope(transcript: str, previous_scope: dict[str, Any] | None = None) -> dict[str, Any]:
-    use_model = _model_configured()
     local_fast_mode = os.getenv("LOCAL_AI_FAST_MODE", "false").lower() in {"1", "true", "yes"}
-    extracted = _model_extract(transcript, use_model)
+    use_model = _model_configured() and not local_fast_mode
+    extracted = None if local_fast_mode else _model_extract(transcript, use_model)
     requirements = extracted if extracted is not None else rule_extract_requirements(transcript)
     enriched = _knowledge_agent(requirements)
     downstream_model = use_model and not local_fast_mode

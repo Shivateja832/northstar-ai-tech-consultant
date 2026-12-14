@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -139,6 +140,24 @@ class KnowledgeWorkflowTests(unittest.TestCase):
 
 
 class MeetingWorkflowTests(unittest.TestCase):
+    def test_local_fast_mode_uses_rules_without_starting_model_calls(self) -> None:
+        with patch.dict(os.environ, {"LOCAL_AI_FAST_MODE": "true"}), patch.object(
+            meeting, "_model_configured", return_value=True
+        ), patch.object(meeting, "_model_extract") as model_extract, patch.object(
+            meeting, "_knowledge_lookup", return_value={
+                "answer": "Built-in settings",
+                "sources": [{"url": "https://example.test/search"}],
+                "confidence": "medium",
+            }
+        ):
+            scope = meeting._make_scope(
+                "Client needs search filters and a clearer homepage layout."
+            )
+
+        model_extract.assert_not_called()
+        self.assertEqual(scope["analysis_mode"], "role-based-rules")
+        self.assertGreaterEqual(len(scope["requirements"]), 2)
+
     def test_product_lookup_uses_retrieval_without_extra_model_generation(self) -> None:
         response = MagicMock()
         response.__enter__.return_value.read.return_value = b'{"answer":"product evidence","sources":[]}'
