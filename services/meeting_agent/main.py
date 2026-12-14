@@ -416,10 +416,23 @@ def _proposal_agent(requirements: list[dict[str, Any]], estimate: dict[str, Any]
 
 def _make_scope(transcript: str, previous_scope: dict[str, Any] | None = None) -> dict[str, Any]:
     local_fast_mode = os.getenv("LOCAL_AI_FAST_MODE", "false").lower() in {"1", "true", "yes"}
-    use_model = _model_configured() and not local_fast_mode
+    use_model = (not local_fast_mode) and _model_configured()
     extracted = None if local_fast_mode else _model_extract(transcript, use_model)
     requirements = extracted if extracted is not None else rule_extract_requirements(transcript)
-    enriched = _knowledge_agent(requirements)
+    if local_fast_mode:
+        enriched = []
+        for requirement in requirements:
+            requirement["product_solution_check"] = {
+                "checked": False,
+                "answer": "Deferred to human product review.",
+                "sources": [],
+                "confidence": "low",
+                "existing_product_setting_likely": False,
+            }
+            requirement["status"] = "needs_human_product_review"
+            enriched.append(requirement)
+    else:
+        enriched = _knowledge_agent(requirements)
     downstream_model = use_model and not local_fast_mode
     estimate = _estimate_agent(enriched, downstream_model)
     proposal = _proposal_agent(enriched, estimate, downstream_model)

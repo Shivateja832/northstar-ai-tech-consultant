@@ -149,12 +149,13 @@ class MeetingWorkflowTests(unittest.TestCase):
                 "sources": [{"url": "https://example.test/search"}],
                 "confidence": "medium",
             }
-        ):
+        ) as knowledge_lookup:
             scope = meeting._make_scope(
                 "Client needs search filters and a clearer homepage layout."
             )
 
         model_extract.assert_not_called()
+        knowledge_lookup.assert_not_called()
         self.assertEqual(scope["analysis_mode"], "role-based-rules")
         self.assertGreaterEqual(len(scope["requirements"]), 2)
 

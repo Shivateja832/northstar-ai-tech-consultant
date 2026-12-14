@@ -133,7 +133,7 @@ async function getKnowledgeInsight(emailText: string): Promise<Record<string, an
       ...(SERVICE_API_TOKEN ? { Authorization: `Bearer ${SERVICE_API_TOKEN}` } : {}),
     },
     body: JSON.stringify({ question: emailText, top_k: 3, generate_answer: false }),
-  });
+  }, 5_000);
   if (!response.ok) {
     const details = await response.text();
     throw new Error(`Knowledge Brain request failed (${response.status}): ${details}`);
@@ -143,7 +143,7 @@ async function getKnowledgeInsight(emailText: string): Promise<Record<string, an
 
 async function getKnowledgeHealth(): Promise<{ available: boolean; modelConfigured: boolean; error?: string }> {
   try {
-    const response = await fetchWithTimeout(`${KNOWLEDGE_BASE_URL}/health`);
+    const response = await fetchWithTimeout(`${KNOWLEDGE_BASE_URL}/health`, {}, 5_000);
     if (!response.ok) {
       const details = await response.text();
       return { available: false, modelConfigured: false, error: `Knowledge Brain health request failed (${response.status}): ${details}` };
@@ -399,7 +399,7 @@ const server = createServer(async (req, res) => {
                 })),
               }),
             }),
-          }, 30_000);
+          }, 10_000);
           if (generatedResponse.ok) {
             const generatedPayload = await generatedResponse.json() as { result?: { subject?: string; reply?: string } };
             if (generatedPayload.result?.subject && generatedPayload.result?.reply) {
